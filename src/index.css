@@ -1,0 +1,278 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* StockQuest cinematic tokens */
+:root {
+  --void: #02040b;
+  --bg: #050813;
+  --bg-raised: #0a1020;
+  --ink: #f4f8ff;
+  --ink-2: #c4d0ea;
+  --muted: #8493b4;
+  --border: rgba(140, 170, 235, 0.14);
+  --brand: #2f6bff;
+  --brand-soft: #6c9bff;
+  --violet: #8b5cf6;
+  --cyan: #22d3ee;
+  --ice: #a5f3fc;
+  --gain: #34d399;
+  --loss: #fb7185;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 72px;
+  background: var(--void);
+  position: relative;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--void);
+  color: var(--ink);
+  font-family: 'DM Sans', sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overflow-x: hidden;
+  position: relative;
+}
+
+::selection {
+  background: rgba(47, 107, 255, 0.5);
+  color: #fff;
+}
+
+.display {
+  font-family: 'Space Grotesk', sans-serif;
+  letter-spacing: -0.035em;
+}
+
+.mono {
+  font-family: 'JetBrains Mono', Menlo, monospace;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Gradient emphasis for headline words */
+.text-gradient {
+  background: linear-gradient(100deg, #7aa7ff 0%, #38bdf8 45%, #a5f3fc 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 28px rgba(56, 189, 248, 0.35));
+}
+
+/* Outlined giant numerals */
+.text-outline {
+  color: transparent;
+  -webkit-text-stroke: 1.5px rgba(140, 180, 255, 0.45);
+}
+
+/* Holographic glass */
+.holo {
+  background:
+    linear-gradient(180deg, rgba(120, 170, 255, 0.1), rgba(120, 170, 255, 0.02)),
+    rgba(8, 14, 32, 0.55);
+  border: 1px solid rgba(140, 180, 255, 0.22);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow:
+    0 30px 80px -30px rgba(0, 0, 0, 0.9),
+    0 0 60px -20px rgba(47, 107, 255, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+
+/* Faint scanlines used over holographic visuals */
+.scanlines::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 4px
+  );
+  mix-blend-mode: overlay;
+}
+
+/* Film grain-ish vignette */
+.vignette {
+  background: radial-gradient(ellipse at 50% 40%, transparent 40%, rgba(2, 4, 11, 0.85) 100%);
+}
+
+/* Perspective grid floor */
+.grid-floor {
+  background-image:
+    linear-gradient(to right, rgba(56, 189, 248, 0.35) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 189, 248, 0.35) 1px, transparent 1px);
+  background-size: 64px 64px;
+  transform: perspective(500px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+  -webkit-mask-image: linear-gradient(to top, #000 0%, transparent 85%);
+}
+
+@keyframes float-y {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.8);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes marquee {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+@keyframes sweep {
+  0% {
+    transform: translate3d(-120%, 0, 0);
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+.animate-float {
+  animation: float-y 7s ease-in-out infinite;
+}
+.animate-float-slow {
+  animation: float-y 10s ease-in-out infinite;
+  animation-delay: -3s;
+}
+.animate-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 2.2s cubic-bezier(0.22, 1, 0.36, 1) 0.5s forwards;
+}
+.animate-pulse-dot {
+  animation: pulse-dot 2.2s ease-in-out infinite;
+}
+.animate-twinkle {
+  animation: twinkle 4s ease-in-out infinite;
+}
+.animate-spin-slow {
+  animation: spin-slow 60s linear infinite;
+  transform-origin: center;
+}
+.animate-spin-slower {
+  animation: spin-slow 110s linear infinite reverse;
+  transform-origin: center;
+}
+.animate-marquee {
+  animation: marquee 48s linear infinite;
+}
+.animate-sweep {
+  animation: sweep 5s ease-in-out infinite;
+}
+.animate-breathe {
+  animation: breathe 7s ease-in-out infinite;
+}
+
+/* Drawn-on-view strokes: draw when the parent .in-view toggles */
+.draw-on-view path.draw,
+.draw-on-view line.draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  transition: stroke-dashoffset 1.8s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.draw-on-view.in-view path.draw,
+.draw-on-view.in-view line.draw {
+  stroke-dashoffset: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ice);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-float,
+  .animate-float-slow,
+  .animate-pulse-dot,
+  .animate-twinkle,
+  .animate-spin-slow,
+  .animate-spin-slower,
+  .animate-marquee,
+  .animate-sweep,
+  .animate-breathe {
+    animation: none;
+  }
+  .animate-draw {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .draw-on-view path.draw,
+  .draw-on-view line.draw {
+    transition: none;
+    stroke-dashoffset: 0;
+  }
+}
