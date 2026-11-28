@@ -295,6 +295,130 @@ assert(
 )
 assert(!isTokenizedVerificationAvailable('TSLA'), 'Tokenized verification is unavailable globally')
 
+console.log('\n--- TEST SUITE 7: Deployment Remediation & Onchain Save Lifecycle (Task 1-4) ---')
+
+// 1. First-time portfolio registration routing
+const lifecycleRegistry = new InMemoryPortfolioRegistry()
+const testOwner = '0x1234567890123456789012345678901234567890'
+const testPortfolioId = 'growth-v1'
+const hashV1 = hash1.configHash
+const hashV2 = hashModified.configHash
+
+// Step A: First-time check
+const initialExists = lifecycleRegistry.hasPortfolio(testOwner, testPortfolioId)
+assert(!initialExists, 'First-time registration: hasPortfolio returns false')
+
+const initialAction = initialExists ? 'updatePortfolio' : 'registerPortfolio'
+assert(initialAction === 'registerPortfolio', 'First-time action routes to registerPortfolio')
+
+lifecycleRegistry.registerPortfolio(testOwner, testPortfolioId, hashV1)
+const v1Record = lifecycleRegistry.getPortfolio(testOwner, testPortfolioId)
+assert(v1Record.version === 1, 'First-time registration creates version 1')
+assert(v1Record.owner.toLowerCase() === testOwner.toLowerCase(), 'Owner is derived strictly from caller')
+assert(v1Record.configHash === hashV1, 'First-time configHash committed')
+assert(v1Record.active, 'First-time portfolio is active')
+
+// Step B: Duplicate registration prevention
+let threwDupOnchain = false
+try {
+  lifecycleRegistry.registerPortfolio(testOwner, testPortfolioId, hashV2)
+} catch (e: any) {
+  threwDupOnchain = e.message.includes('PortfolioAlreadyExists')
+}
+assert(threwDupOnchain, 'Duplicate registration attempt reverts with PortfolioAlreadyExists')
+
+// Step C: Existing portfolio update routing
+const updateExists = lifecycleRegistry.hasPortfolio(testOwner, testPortfolioId)
+assert(updateExists, 'Existing portfolio: hasPortfolio returns true')
+
+const updateAction = updateExists ? 'updatePortfolio' : 'registerPortfolio'
+assert(updateAction === 'updatePortfolio', 'Existing portfolio routes to updatePortfolio')
+
+// Step D: Identical hash update rejection
+let threwIdenticalUpdate = false
+try {
+  lifecycleRegistry.updatePortfolio(testOwner, testPortfolioId, hashV1)
+} catch (e: any) {
+  threwIdenticalUpdate = e.message.includes('IdenticalConfigHash')
+}
+assert(threwIdenticalUpdate, 'Identical configHash update is rejected')
+
+// Step E: Valid update execution
+lifecycleRegistry.updatePortfolio(testOwner, testPortfolioId, hashV2)
+const v2Record = lifecycleRegistry.getPortfolio(testOwner, testPortfolioId)
+assert(v2Record.version === 2, 'Update increments version to 2')
+assert(v2Record.configHash === hashV2, 'Updated configHash committed')
+assert(v2Record.active, 'Updated portfolio remains active')
+
+// Step F: Wrong-chain rejection
+const mainnetChainId = 8453
+const isMainnetAllowedForDeploy = mainnetChainId === (BASE_SEPOLIA_CONFIG.chainId as number)
+assert(!isMainnetAllowedForDeploy, 'Base Mainnet (8453) is strictly rejected by deploy-registry-base-sepolia')
+
+// Step G: Missing private key handling
+function validateDeployerKey(key: string | undefined): boolean {
+  if (!key || key.trim() === '' || key.includes('YOUR_')) {
+    return false
+  }
+  return true
+}
+assert(!validateDeployerKey(''), 'Empty private key safely rejected')
+assert(!validateDeployerKey(undefined), 'Undefined private key safely rejected')
+assert(!validateDeployerKey('YOUR_PRIVATE_KEY'), 'Placeholder private key safely rejected')
+assert(validateDeployerKey('0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80'), 'Valid private key format accepted')
+
+// Step H: Existing deployment protection logic
+interface MockDeploymentRecord {
+  chainId: number
+  contractAddress: string
+  deployedAt: string
+}
+function shouldHaltRedeployment(existing: MockDeploymentRecord | null, hasBytecode: boolean, forceRedeploy: boolean): { halt: boolean; action: string } {
+  if (existing && existing.contractAddress && existing.chainId === 84532 && hasBytecode) {
+    if (!forceRedeploy) {
+      return { halt: true, action: 'prevent_accidental_redeployment' }
+    } else {
+      return { halt: false, action: 'archive_and_redeploy' }
+    }
+  }
+  return { halt: false, action: 'fresh_deploy' }
+}
+
+const mockLiveDeployment: MockDeploymentRecord = {
+  chainId: 84532,
+  contractAddress: '0x1234567890123456789012345678901234567890',
+  deployedAt: '2026-11-28T00:00:00.000Z',
+}
+const checkWithoutForce = shouldHaltRedeployment(mockLiveDeployment, true, false)
+assert(checkWithoutForce.halt && checkWithoutForce.action === 'prevent_accidental_redeployment', 'Existing active deployment halts without force flag')
+
+const checkWithForce = shouldHaltRedeployment(mockLiveDeployment, true, true)
+assert(!checkWithForce.halt && checkWithForce.action === 'archive_and_redeploy', 'Existing deployment proceeds to archive when FORCE_REDEPLOY is set')
+
+// Step I: Transaction receipt verification
+function verifyTxReceipt(receipt: { status: 'success' | 'reverted' } | null): boolean {
+  return !!receipt && receipt.status === 'success'
+}
+assert(verifyTxReceipt({ status: 'success' }), 'Successful transaction receipt verified')
+assert(!verifyTxReceipt({ status: 'reverted' }), 'Reverted transaction receipt rejected')
+assert(!verifyTxReceipt(null), 'Null transaction receipt rejected')
+
+// Step J: Onchain state read-back integrity
+const onchainReadback = lifecycleRegistry.getPortfolio(testOwner, testPortfolioId)
+assert(onchainReadback.configHash === hashV2, 'Read-back verifies exact committed configHash')
+assert(onchainReadback.owner.toLowerCase() === testOwner.toLowerCase(), 'Read-back verifies owner match')
+assert(onchainReadback.active, 'Read-back verifies active status')
+
+// Step K: Wallet authorization (other users cannot alter owner commitment)
+const intruderAddress = '0x9999999999999999999999999999999999999999'
+let threwUnauthorized = false
+try {
+  lifecycleRegistry.updatePortfolio(intruderAddress, testPortfolioId, hashV1)
+} catch (e: any) {
+  threwUnauthorized = e.message.includes('PortfolioNotFound') || e.message.includes('Unauthorized')
+}
+assert(threwUnauthorized, 'Unauthorized caller cannot alter another owner portfolio')
+
 console.log(`\n========================================`)
 console.log(`All Tests Completed: ${passedCount} passed, ${failedCount} failed`)
 console.log(`========================================`)

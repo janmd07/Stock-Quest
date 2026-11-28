@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertCircle,
@@ -81,6 +81,8 @@ export function SaveOnchainModal({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submissionError, setSubmissionError] = useState<string | null>(null)
   const [confirmedReceipt, setConfirmedReceipt] = useState<OnchainRegistrationReceipt | null>(null)
+  const [isExistingOnchain, setIsExistingOnchain] = useState(false)
+  const [existingVersion, setExistingVersion] = useState<number | null>(null)
 
   // Compute canonical hash
   const hashResult = useMemo(
@@ -91,6 +93,53 @@ export function SaveOnchainModal({
   const isWalletOnTarget = isConnected && walletChainId === targetNetwork.chainId
   const registryAddress = getRegistryAddress(targetNetwork.chainId)
   const hasLiveRegistry = isRegistryDeployed(targetNetwork.chainId)
+
+  // Inspect whether this portfolio ID is already registered onchain for the connected wallet
+  useEffect(() => {
+    let cancelled = false
+    async function checkExistence() {
+      if (!isOpen || !address || !hasLiveRegistry || !registryAddress || !publicClient) {
+        setIsExistingOnchain(false)
+        setExistingVersion(null)
+        return
+      }
+      try {
+        const exists = (await publicClient.readContract({
+          address: registryAddress,
+          abi: STOCK_QUEST_PORTFOLIO_REGISTRY_ABI,
+          functionName: 'hasPortfolio',
+          args: [address, portfolioId],
+        })) as boolean
+
+        if (cancelled) return
+        setIsExistingOnchain(exists)
+
+        if (exists) {
+          const record = (await publicClient.readContract({
+            address: registryAddress,
+            abi: STOCK_QUEST_PORTFOLIO_REGISTRY_ABI,
+            functionName: 'getPortfolio',
+            args: [address, portfolioId],
+          })) as { configHash: `0x${string}`; version: bigint }
+          if (!cancelled) {
+            setExistingVersion(Number(record.version))
+          }
+        } else {
+          setExistingVersion(null)
+        }
+      } catch {
+        if (!cancelled) {
+          setIsExistingOnchain(false)
+          setExistingVersion(null)
+        }
+      }
+    }
+
+    checkExistence()
+    return () => {
+      cancelled = true
+    }
+  }, [isOpen, address, hasLiveRegistry, registryAddress, targetNetwork.chainId, portfolioId, publicClient])
 
   const handleCopyHash = () => {
     navigator.clipboard.writeText(hashResult.configHash)
@@ -136,18 +185,61 @@ export function SaveOnchainModal({
     setSubmissionError(null)
 
     try {
-      // 1. Send transaction to wallet for explicit user approval
-      toast.info('Sending transaction to wallet for approval...')
+      // 0. Verify whether portfolio already exists onchain for this owner
+      let alreadyExists = false
+      try {
+        alreadyExists = (await publicClient.readContract({
+          address: registryAddress,
+          abi: STOCK_QUEST_PORTFOLIO_REGISTRY_ABI,
+          functionName: 'hasPortfolio',
+          args: [address, portfolioId],
+        })) as boolean
+      } catch (checkErr) {
+        console.warn('Could not read hasPortfolio onchain, using local state:', checkErr)
+        alreadyExists = isExistingOnchain
+      }
+
+      // If updating, prevent redundant identical hash submissions
+      if (alreadyExists) {
+        try {
+          const currentRecord = (await publicClient.readContract({
+            address: registryAddress,
+            abi: STOCK_QUEST_PORTFOLIO_REGISTRY_ABI,
+            functionName: 'getPortfolio',
+            args: [address, portfolioId],
+          })) as { configHash: `0x${string}` }
+
+          if (currentRecord.configHash.toLowerCase() === hashResult.configHash.toLowerCase()) {
+            throw new Error(
+              'Identical configuration hash: this portfolio allocation is already committed onchain with the exact same commitment. Modify allocations to commit an update.'
+            )
+          }
+        } catch (hashErr) {
+          if (hashErr instanceof Error && hashErr.message.includes('Identical configuration hash')) {
+            throw hashErr
+          }
+        }
+      }
+
+      const isUpdate = alreadyExists
+      const actionType: 'register' | 'update' = isUpdate ? 'update' : 'register'
+
+      // 1. Send transaction to wallet for explicit user approval (routes to updatePortfolio or registerPortfolio)
+      toast.info(
+        isUpdate
+          ? 'Sending update transaction to wallet for approval...'
+          : 'Sending registration transaction to wallet for approval...'
+      )
       const txHash = await writeContractAsync({
         address: registryAddress,
         abi: STOCK_QUEST_PORTFOLIO_REGISTRY_ABI,
-        functionName: 'registerPortfolio',
+        functionName: isUpdate ? 'updatePortfolio' : 'registerPortfolio',
         args: [portfolioId, hashResult.configHash],
       })
 
       toast.info('Transaction submitted! Awaiting onchain confirmation...')
 
-      // 2. FIX 2 (M-2): Wait for receipt confirmation and check receipt status
+      // 2. Wait for receipt confirmation and check receipt status
       const receipt = await publicClient.waitForTransactionReceipt({ hash: txHash })
       if (!receipt || receipt.status !== 'success') {
         throw new Error(
@@ -155,7 +247,7 @@ export function SaveOnchainModal({
         )
       }
 
-      // 3. FIX 2 (M-2): Read back portfolio state directly from deployed smart contract
+      // 3. Read back portfolio state directly from deployed smart contract
       toast.info('Verifying onchain state commitment...')
       const onchainRecord = (await publicClient.readContract({
         address: registryAddress,
@@ -172,7 +264,7 @@ export function SaveOnchainModal({
         active: boolean
       }
 
-      // 4. FIX 2 (M-2): Strict verification of onchain record
+      // 4. Strict verification of onchain record
       if (onchainRecord.configHash.toLowerCase() !== hashResult.configHash.toLowerCase()) {
         throw new Error(
           `Onchain hash mismatch: onchain stored ${onchainRecord.configHash} does not match canonical local ${hashResult.configHash}`
@@ -212,7 +304,7 @@ export function SaveOnchainModal({
         id: createTxId(),
         chainId: targetNetwork.chainId,
         networkName: targetNetwork.name,
-        type: 'register',
+        type: actionType,
         portfolioId,
         txHash,
         timestamp: registeredTimestamp,
@@ -221,14 +313,20 @@ export function SaveOnchainModal({
       })
 
       setConfirmedReceipt(record)
+      setIsExistingOnchain(true)
+      setExistingVersion(confirmedVersion)
       onSuccess?.(record)
-      toast.success('Portfolio registered onchain successfully!')
+      toast.success(
+        isUpdate
+          ? `Portfolio updated onchain successfully! (v${confirmedVersion})`
+          : 'Portfolio registered onchain successfully! (v1)'
+      )
     } catch (err: unknown) {
-      console.error('Onchain registration error:', err)
+      console.error('Onchain transaction error:', err)
       const errorMsg =
         err instanceof Error ? err.message : 'Transaction failed or was rejected by user'
       setSubmissionError(errorMsg)
-      toast.error('Registration failed', { description: errorMsg })
+      toast.error('Transaction failed', { description: errorMsg })
     } finally {
       setIsSubmitting(false)
     }
@@ -266,7 +364,7 @@ export function SaveOnchainModal({
                 Save Portfolio Onchain
               </h2>
               <p className="text-xs text-ink-muted">
-                Cryptographic Integrity Ledger // {portfolioName}
+                Cryptographic Integrity Ledger // {portfolioName} {isExistingOnchain ? `(Update v${existingVersion ? existingVersion + 1 : '2'})` : '(New Registration v1)'}
               </p>
             </div>
           </div>
@@ -279,10 +377,12 @@ export function SaveOnchainModal({
                 <div className="flex items-center gap-3 rounded-xl border border-gain/30 bg-gain/10 p-4 text-gain">
                   <CheckCircle2 className="h-6 w-6 shrink-0" />
                   <div>
-                    <h3 className="text-sm font-bold">Portfolio Registered Onchain!</h3>
+                    <h3 className="text-sm font-bold">
+                      {confirmedReceipt.version > 1 ? 'Portfolio Updated Onchain!' : 'Portfolio Registered Onchain!'}
+                    </h3>
                     <p className="text-xs text-emerald-200/90 mt-0.5">
                       Your strategy configuration is cryptographically committed to the{' '}
-                      {confirmedReceipt.networkName} ledger.
+                      {confirmedReceipt.networkName} ledger (version {confirmedReceipt.version}).
                     </p>
                   </div>
                 </div>
@@ -533,10 +633,15 @@ export function SaveOnchainModal({
                         <ShieldAlert className="h-4 w-4 text-amber-300" />
                         <span>Registration Unavailable</span>
                       </>
+                    ) : isExistingOnchain ? (
+                      <>
+                        <ShieldCheck className="h-4 w-4 text-cyan-300" />
+                        <span>Sign & Update Onchain (v{existingVersion ? existingVersion + 1 : '2'})</span>
+                      </>
                     ) : (
                       <>
                         <ShieldCheck className="h-4 w-4 text-cyan-300" />
-                        <span>Sign & Register Onchain</span>
+                        <span>Sign & Register Onchain (v1)</span>
                       </>
                     )}
                   </button>

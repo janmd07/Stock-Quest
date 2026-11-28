@@ -1,0 +1,10 @@
+{
+  "network": "Base Sepolia",
+  "chainId": 84532,
+  "contractAddress": "0xa0059dcdd16bb4dde28a7f4258f7b430bd61634f",
+  "deployer": "0xf85085b73a4Ec4efE895B532Fe1560a06ff0d179",
+  "txHash": "0x1112fa686e5fa4d5d406d504b3495b1e53b063a42d337cb2ecba4a54e506e774",
+  "blockNumber": 64754039,
+  "deployedAt": "2026-11-28T13:31:17.127Z",
+  "explorerUrl": "https://sepolia-explorer.base.org/address/0xa0059dcdd16bb4dde28a7f4258f7b430bd61634f"
+}
