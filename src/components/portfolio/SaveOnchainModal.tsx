@@ -29,6 +29,7 @@ import {
   getRegistryAddress,
   isRegistryDeployed,
 } from '@/lib/web3/contracts'
+import { getBaseBuilderDataSuffix } from '@/lib/web3/attribution'
 import {
   computePortfolioConfigHash,
 } from '@/lib/web3/portfolioHash'
@@ -225,16 +226,19 @@ export function SaveOnchainModal({
       const actionType: 'register' | 'update' = isUpdate ? 'update' : 'register'
 
       // 1. Send transaction to wallet for explicit user approval (routes to updatePortfolio or registerPortfolio)
+      // Attach Base Builder Code ERC-8021 dataSuffix on Base chains (8453 / 84532); omit on Arc Testnet (5042002)
       toast.info(
         isUpdate
           ? 'Sending update transaction to wallet for approval...'
           : 'Sending registration transaction to wallet for approval...'
       )
+      const dataSuffix = getBaseBuilderDataSuffix(targetNetwork.chainId)
       const txHash = await writeContractAsync({
         address: registryAddress,
         abi: STOCK_QUEST_PORTFOLIO_REGISTRY_ABI,
         functionName: isUpdate ? 'updatePortfolio' : 'registerPortfolio',
         args: [portfolioId, hashResult.configHash],
+        ...(dataSuffix ? { dataSuffix } : {}),
       })
 
       toast.info('Transaction submitted! Awaiting onchain confirmation...')

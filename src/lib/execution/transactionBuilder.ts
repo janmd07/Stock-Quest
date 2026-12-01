@@ -11,6 +11,7 @@
  */
 
 import { encodeFunctionData, parseAbi } from 'viem'
+import { appendBuilderAttribution } from '../web3/attribution'
 import {
   ALLOWLISTED_SPENDERS,
   BASE_MAINNET_CHAIN_ID,
@@ -84,11 +85,12 @@ export function buildExactApprovalTx(params: {
     )
   }
 
-  const data = encodeFunctionData({
+  const rawData = encodeFunctionData({
     abi: ERC20_APPROVE_ABI,
     functionName: 'approve',
     args: [spenderAddress, exactAmountRaw],
   })
+  const data = appendBuilderAttribution(rawData, chainId)
 
   return {
     to: tokenAddress,
@@ -148,11 +150,12 @@ export function buildAerodromeBuyTx(params: {
     },
   ]
 
-  const data = encodeFunctionData({
+  const rawData = encodeFunctionData({
     abi: AERODROME_ROUTER_SWAP_ABI,
     functionName: 'swapExactTokensForTokens',
     args: [usdcAmountInRaw, minStockOutRaw, routes, recipient, deadline],
   })
+  const data = appendBuilderAttribution(rawData, chainId)
 
   return {
     to: AERODROME_ROUTER_ADDRESS,
@@ -211,15 +214,16 @@ export function buildAerodromeSellTx(params: {
     },
   ]
 
-  const data = encodeFunctionData({
+  const rawData2 = encodeFunctionData({
     abi: AERODROME_ROUTER_SWAP_ABI,
     functionName: 'swapExactTokensForTokens',
     args: [stockAmountInRaw, minUsdcOutRaw, routes, recipient, deadline],
   })
+  const sellData = appendBuilderAttribution(rawData2, chainId)
 
   return {
     to: AERODROME_ROUTER_ADDRESS,
-    data,
+    data: sellData,
     value: 0n,
     gasEstimate: 165_000n,
     chainId,

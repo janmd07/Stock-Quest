@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import { useAccount, useSwitchChain } from 'wagmi'
+import { useAccount, useSendTransaction, useSwitchChain } from 'wagmi'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -60,6 +60,7 @@ import {
   verifyBaseSepoliaInfrastructure,
   type TestnetInfrastructureReport,
 } from '@/lib/execution/testnetInfrastructure'
+import { toAttributedSendTransactionParams } from '@/lib/web3/attribution'
 
 interface ExecutionCenterProps {
   onReturnToDashboard?: () => void
@@ -68,6 +69,7 @@ interface ExecutionCenterProps {
 export function ExecutionCenter({ onReturnToDashboard }: ExecutionCenterProps) {
   const { address: wagmiAddress, isConnected, chain } = useAccount()
   const { switchChain } = useSwitchChain()
+  const { sendTransactionAsync } = useSendTransaction()
 
   const { stocks } = useBaseStockEngine()
 
@@ -258,8 +260,10 @@ export function ExecutionCenter({ onReturnToDashboard }: ExecutionCenterProps) {
         throw new Error(testnetReport?.executionBlockerReason || 'Compatible testnet assets are not available on Base Sepolia.')
       }
 
-      // If testnet condition is satisfied, user wallet performs signing
+      // If testnet condition is satisfied, user wallet performs signing with ERC-8021 Base Builder attribution
       setLifecycleState('PENDING_APPROVAL')
+      await sendTransactionAsync(toAttributedSendTransactionParams(activeApprovalTx, activeChainId))
+      setLifecycleState('APPROVAL_CONFIRMED')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       setLifecycleError(msg)
@@ -282,6 +286,8 @@ export function ExecutionCenter({ onReturnToDashboard }: ExecutionCenterProps) {
       }
 
       setLifecycleState('PENDING_SWAP')
+      await sendTransactionAsync(toAttributedSendTransactionParams(activeSwapTx, activeChainId))
+      setLifecycleState('SUCCESS')
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
       setLifecycleError(msg)

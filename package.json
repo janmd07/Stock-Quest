@@ -21,6 +21,7 @@
     "test:strategies": "npx tsx scripts/test-programmable-strategies.ts",
     "test:quotes": "npx tsx scripts/test-quote-engine.ts",
     "test:execution": "npx tsx scripts/test-execution-engine.ts",
+    "test:attribution": "npx tsx scripts/test-builder-attribution.ts",
     "compile:contracts": "npx tsx scripts/compile-contracts.ts",
     "deploy:base-sepolia": "npx tsx scripts/deploy-registry-base-sepolia.ts",
     "deploy:arc-testnet": "npx tsx scripts/deploy-registry-arc-testnet.ts",
